@@ -276,7 +276,7 @@ function hyp0(h,a){return Math.sqrt(h*h-a*a)}
 function cricket(R){
   const mk=maker(),{peg,line,path,done}=mk,L=20.12;
   const end=[{n:'near',y:v=>v},{n:'far',y:v=>L-v}];
-  const zoom=e=>({view:[-5.4,Math.min(e.y(-2.4),e.y(4)),9,6.4]});
+  const zoom=e=>({view:[-5,Math.min(e.y(-2.4),e.y(4)),11.4,6.4],end:e.n});
   const wholePitch={view:[-9,-3,18,L+6]};
   peg('Middle stump, near end','Push a peg where the middle stump will stand at one end.','',[['S',[0,0]]],wholePitch);
   peg('Middle stump, far end','Measure to the other end, in line with the way the pitch should run.','S to T: '+f2(L),[['T',[0,L]]],Object.assign({measureLine:[[0,0],[0,L]]},wholePitch));
@@ -366,6 +366,21 @@ function bounds(k,s,st){
   const pad=Math.max(Math.min(7,W*.12),k==='american'?7:1.8);
   return [-pad,-G-pad,W+pad*2,L+G*2+pad*2];
 }
+/* the cut strip and both sets of stumps, so the creases sit on something you recognise */
+function strip(Y){
+  const L=20.12, rect=(x,y,w,h,fill)=>`<rect x="${x}" y="${Y(y+h)}" width="${w}" height="${h}" fill="${fill}"/>`;
+  return rect(-1.525,-1.5,3.05,L+3,'#8d7348')+[0,L].map(y=>[-.095,0,.095].map(x=>rect(x-.03,y-.09,.06,.18,'#ffe9bd')).join('')).join('');
+}
+/* whole pitch, with a yellow box round the end being worked on */
+function miniMap(vy,end){
+  const L=20.12, Y=y=>L-y, e=v=>end==='near'?v:L-v;
+  const ln=(x1,y1,x2,y2)=>`<line x1="${x1}" y1="${Y(y1)}" x2="${x2}" y2="${Y(y2)}" stroke="#fff" stroke-width=".22"/>`;
+  let art=strip(Y);
+  for(const f of [v=>v,v=>L-v]) art+=ln(-1.32,f(0),1.32,f(0))+ln(-1.83,f(1.22),1.83,f(1.22))+ln(-1.32,f(-1.22),-1.32,f(1.22))+ln(1.32,f(-1.22),1.32,f(1.22));
+  art+=`<rect x="-2.7" y="${Y(Math.max(e(-2.2),e(2.4)))}" width="5.4" height="4.6" fill="none" stroke="#ffd400" stroke-width=".45"/>`;
+  return `<rect x="3.45" y="${vy+.2}" width="2.75" height="6" rx=".25" fill="#1f4a24"/>`+
+         `<svg x="3.45" y="${vy+.35}" width="2.75" height="5.7" viewBox="-3.5 -2 7 24.12">${art}</svg>`;
+}
 function draw(steps,i,s){
   const cur=steps[i], k=key();
   let [vx,vy,vw,vh]=bounds(k,s,cur);
@@ -381,9 +396,11 @@ function draw(steps,i,s){
     if(st.kind==='line') return st.dashes?st.dashes.map(d=>[at(st,d[0]),at(st,d[1])]):[[st.from,st.to]];
     return [];
   };
+  if(k==='cricket') el.push(strip(Y));
+  const later=k==='cricket'?'rgba(255,255,255,.6)':'rgba(255,255,255,.28)';
   steps.forEach((st,n)=>{
     if(n===i) return;
-    shapes(st).forEach(p=>pl(p,n<i?'#fff':'rgba(255,255,255,.28)',n<i?.7:.5));
+    shapes(st).forEach(p=>pl(p,n<i?'#fff':later,n<i?.7:.5));
     if(st.kind==='spots') st.spots.forEach(p=>el.push(`<circle cx="${p[0]}" cy="${Y(p[1])}" r="${.8*u}" fill="${n<i?'#fff':'rgba(255,255,255,.28)'}"/>`));
   });
   if(cur.measureLine) pl(cur.measureLine,'#ffd400',.9,[3,1.6]);
@@ -417,6 +434,7 @@ function draw(steps,i,s){
     dot(p,now?(small?1.4:2):1.1,now?'#ffd400':'#fff',.4);
     if(name) el.push(`<text x="${p[0]+(p[0]>midX?2.6:-2.6)*u}" y="${Y(p[1])+1.8*u}" font-size="${5.5*u}" font-weight="700" fill="${now?'#ffd400':'#fff'}" text-anchor="${p[0]>midX?'start':'end'}">${name}</text>`);
   });
+  if(cur.end) el.push(miniMap(vy,cur.end));
   $('pitch').setAttribute('viewBox',`${vx} ${vy} ${vw} ${vh}`);
   $('pitch').innerHTML=el.join('');
 }
