@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pitch Marker</title>
+<meta name="claude:search" content="A phone guide for marking out rugby union and touch rugby pitches by hand. It walks through peg positions, measurements and painting order, one step at a time, with a pitch diagram. A line marking and setting-out helper.">
+<style>
+  :root{--bg:#f4f6f2;--card:#fff;--ink:#14210f;--mute:#566150;--line:#d5dccf;--accent:#155f2c;--on:#fff}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f150d;--card:#1a2217;--ink:#eef3ea;--mute:#a8b4a1;--line:#2f3a2a;--accent:#7bd88f;--on:#06210d}}
+  :root[data-theme="dark"]{--bg:#0f150d;--card:#1a2217;--ink:#eef3ea;--mute:#a8b4a1;--line:#2f3a2a;--accent:#7bd88f;--on:#06210d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,Roboto,sans-serif}
+  main{max-width:520px;margin:0 auto;padding:12px 16px 110px}
+  h1{font-size:20px;margin:4px 0 10px}
+  h2{font-size:21px;margin:0 0 6px}
+  p{margin:6px 0}
+  button,input{font:inherit;color:inherit}
+  button{min-height:48px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 14px;font-weight:600}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+  button:disabled{opacity:.4}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+  .tag{font-size:13px;color:var(--mute);font-weight:700}
+  .measure{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;margin:6px 0}
+  ul.dashes{list-style:none;padding:0;margin:8px 0 0}
+  ul.dashes li{border-top:1px solid var(--line)}
+  ul.dashes label{display:flex;gap:12px;align-items:center;min-height:48px;font-weight:700;font-variant-numeric:tabular-nums}
+  ul.dashes input{width:26px;height:26px;accent-color:var(--accent)}
+  svg{display:block;width:100%;height:auto;max-height:52vh;margin-top:10px;background:#2f6b34;border-radius:14px}
+  nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  nav div{max-width:488px;margin:0 auto;display:grid;grid-template-columns:1fr 2fr;gap:8px}
+  details{margin-top:10px}
+  summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+  .field{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
+  .field input{width:100px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#155f2c">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<main>
+  <h1>Pitch Marker</h1>
+  <div class="tabs" id="tabs">
+    <button data-sport="union">Rugby union</button>
+    <button data-sport="touch">Touch</button>
+  </div>
+  <svg id="pitch" role="img" aria-label="Pitch diagram showing the current step"></svg>
+  <section class="card" id="step" aria-live="polite"></section>
+  <details>
+    <summary>Pitch size</summary>
+    <div class="field"><label for="len">Length between try lines (m)</label><input id="len" type="number" inputmode="decimal" step="0.5"></div>
+    <div class="field"><label for="wid">Width (m)</label><input id="wid" type="number" inputmode="decimal" step="0.5"></div>
+    <div class="field"><label for="goal">In-goal depth (m)</label><input id="goal" type="number" inputmode="decimal" step="0.5"></div>
+    <p class="tag" id="limits"></p>
+    <button id="apply">Use this size (starts again)</button>
+  </details>
+  <details>
+    <summary>Before you start</summary>
+    <p>You need a 100 m tape, at least 30 pegs, at least 125 m of string, and ideally a second person.</p>
+    <p>This app does not use GPS. Pegs and string keep your lines straight.</p>
+    <p>Left and right mean as you stand behind the first try line, looking up the pitch.</p>
+    <p>Check for sprinkler heads and other buried services before pushing in pegs.</p>
+    <button id="restart">Start this pitch again</button>
+  </details>
+</main>
+<nav><div>
+  <button id="back">Back</button>
+  <button id="next" class="primary">Done, next</button>
+</div></nav>
+<script>
+const SPORTS={
+  union:{len:100,wid:70,goal:10,min:{len:80,wid:65,goal:6},max:{len:100,wid:70,goal:22}},
+  touch:{len:70,wid:50,goal:7,min:{len:50,wid:30,goal:5},max:{len:70,wid:50,goal:10}}
+};
+const store={get(){try{return JSON.parse(localStorage.getItem('pitchMarker'))}catch(e){return null}},
+             set(v){try{localStorage.setItem('pitchMarker',JSON.stringify(v))}catch(e){}}};
+let state=store.get()||{sport:'union',union:{},touch:{}};
+for(const k of ['union','touch']) state[k]=Object.assign({len:SPORTS[k].len,wid:SPORTS[k].wid,goal:SPORTS[k].goal,step:0,ticks:{}},state[k]);
+
+const f=n=>(Math.round(n*100)/100).toFixed(2).replace(/\.00$/,'')+' m';
+const f2=n=>n.toFixed(2)+' m';
+const hyp=(a,b)=>Math.sqrt(a*a+b*b);
+
+/* Coordinates: x across from the left touchline, y up from the first TRY line. */
+function build(sport,L,W,G){
+  const steps=[], H=L/2;
+  const A=[0,0], B=[0,L], C=[W,0], D=[W,L], M=[0,H];
+  const peg=(title,text,measure,pts,extra)=>steps.push(Object.assign({kind:'peg',title,text,measure,pts},extra));
+  const line=(title,text,from,to,extra)=>steps.push(Object.assign({kind:'line',title,text,from,to},extra));
+
+  peg('Peg A','Pick the left-hand corner of your first try line. Push in peg A.','',[['A',A]]);
+  peg('Peg B','From A, measure up your left touchline to the far try line. Push in peg B.','A to B: '+f2(L),[['B',B]],{measureLine:[A,B]});
+  if(sport==='union'){
+    peg('Peg M (halfway)','On a straight line between A and B, push in peg M. A string from A to B helps.','A to M: '+f2(H),[['M',M]],{measureLine:[A,M]});
+    peg('Peg C','Peg C is the corner to the RIGHT of A, where two measurements meet. Scratch an arc at the first distance from A, then find where the second distance from M crosses it.',
+        'A to C: '+f2(W)+'<br>M to C: '+f2(hyp(W,H)),[['C',C]],{measureLine:[A,C],measureLine2:[M,C]});
+    peg('Peg D','Do the same from B and M.','B to D: '+f2(W)+'<br>M to D: '+f2(hyp(W,H)),[['D',D]],{measureLine:[B,D],measureLine2:[M,D]});
+  }else{
+    peg('Peg C','Peg C is the corner to the RIGHT of A. Scratch an arc at the first distance from A, then find where the second distance from B crosses it.',
+        'A to C: '+f2(W)+'<br>B to C: '+f2(hyp(W,L)),[['C',C]],{measureLine:[A,C],measureLine2:[B,C]});
+    peg('Peg D','Do the same from B and A.','B to D: '+f2(W)+'<br>A to D: '+f2(hyp(W,L)),[['D',D]],{measureLine:[B,D],measureLine2:[A,D]});
+  }
+  peg('Check it is square','Measure C to D. If it is more than 10 cm out, redo pegs C and D before painting.','C to D should be '+f2(L),[],{measureLine:[C,D]});
+
+  const E=[0,-G],F=[W,-G],Gp=[0,L+G],Hp=[W,L+G];
+  peg('Dead-ball pegs, near end','Carry each touchline straight on past A and C. Line up by eye or with string.',
+      'Beyond A and C: '+f2(G)+'<br>E to F should be '+f2(W)+'<br>A to F should be '+f2(hyp(W,G)),[['E',E],['F',F]],{measureLine:[E,F]});
+  peg('Dead-ball pegs, far end','Do the same past B and D.',
+      'Beyond B and D: '+f2(G)+'<br>G to H should be '+f2(W)+'<br>B to H should be '+f2(hyp(W,G)),[['G',Gp],['H',Hp]],{measureLine:[Gp,Hp]});
+
+  const cross = sport==='union'
+    ? [['5 m',5,false],['22 m',22,true],['10 m',H-10,false],['Halfway',H,true],['10 m',H+10,false],['22 m',L-22,true],['5 m',L-5,false]]
+    : [['7 m',7,false],['10 m',H-10,false],['Halfway',H,true],['10 m',H+10,false],['7 m',L-7,false]];
+  peg('Side pegs','On BOTH touchlines, put a peg at each distance, measured from the try line at A (and C).',
+      cross.map(c=>f(c[1])).join(' &middot; '),cross.flatMap(c=>[['',[0,c[1]]],['',[W,c[1]]]]));
+
+  line('Left touchline','Solid. Run string E to G.',E,Gp);
+  line('Far dead-ball line','Solid. Run string G to H.',Gp,Hp);
+  line('Right touchline','Solid. Run string H to F.',Hp,F);
+  line('Near dead-ball line','Solid. Run string F to E.',F,E);
+  line('Near try line','Solid. Run string A to C.',A,C);
+  line('Far try line','Solid. Run string D to B.',D,B);
+
+  let flip=false;
+  for(const [name,y,solid] of cross.filter(c=>c[2])){
+    line(name+' line','Solid. String between the side pegs at '+f(y)+' from A.',flip?[W,y]:[0,y],flip?[0,y]:[W,y]); flip=!flip;
+  }
+
+  if(sport==='union'){
+    const mid=W/2;
+    for(const [name,y] of [['Near 5 m line',5],['Near 10 m line',H-10],['Far 10 m line',H+10],['Far 5 m line',L-5]]){
+      const five = name.includes('5 m');
+      const d = five
+        ? [[2.5,7.5],[12.5,17.5],[mid-7.8,mid-2.8],[mid+2.8,mid+7.8],[W-17.5,W-12.5],[W-7.5,W-2.5]]
+        : [5,15,mid-10,mid,mid+10,W-15,W-5].map(c=>[c-2.5,c+2.5]);
+      line(name,'Dashed. String between the side pegs at '+f(y)+' from A. Measure each dash from the LEFT touchline.',[0,y],[W,y],{dashes:d});
+    }
+    const along=[[5,10],[19.5,24.5],[H-12.5,H-7.5],[H-2.5,H+2.5],[H+7.5,H+12.5],[L-24.5,L-19.5],[L-10,L-5]];
+    [[5,'5 m in from the left'],[15,'15 m in from the left'],[W-15,'15 m in from the right'],[W-5,'5 m in from the right']].forEach(([x,label])=>{
+      line('Dashed line, '+label,'Peg both try lines '+label+' and run string between them. Measure each dash from the NEAR try line.',[x,0],[x,L],{dashes:along,along:true});
+    });
+    steps.push({kind:'line',title:'Centre mark',text:'A short line 0.5 m long, crossing the middle of the halfway line, running up the pitch.',from:[mid,H-.25],to:[mid,H+.25]});
+  }else{
+    const d=[]; for(let s=0;s<W;s+=6) d.push([s,Math.min(s+2,W)]);
+    for(const [name,y] of [['Near 7 m line',7],['Near 10 m line',H-10],['Far 10 m line',H+10],['Far 7 m line',L-7]])
+      line(name,'Dashed. String between the side pegs at '+f(y)+' from A. Measure each dash from the LEFT sideline.',[0,y],[W,y],{dashes:d});
+    steps.push({kind:'line',title:'Centre mark',text:'A short line, about 1 m, crossing the middle of the halfway line, running up the pitch.',from:[W/2,H-.5],to:[W/2,H+.5]});
+    for(const [side,x0,x1] of [['Left',-1,-4],['Right',W+1,W+4]])
+      steps.push({kind:'box',title:side+' interchange area',text:'A box 20 m long and 3 m wide, starting 1 m outside the sideline. Centre it on the halfway line, so it runs 10 m each way.',box:[Math.min(x0,x1),H-10,3,20]});
+  }
+  steps.push({kind:'done',title:'Pitch finished',text:'Walk round and check the lines, then collect your pegs and string. Put cones or flags at the corners.'});
+  return steps;
+}
+
+const $=id=>document.getElementById(id);
+function draw(steps,i,s){
+  const L=s.len,W=s.wid,G=s.goal,pad=7;
+  const Y=y=>L+G-y;               /* first try line at the bottom */
+  const el=[];
+  const ln=(a,b,colour,w,dash)=>el.push(`<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" stroke="${colour}" stroke-width="${w}" ${dash?`stroke-dasharray="${dash}"`:''} stroke-linecap="butt"/>`);
+  const at=(st,d)=>{const [a,b]=[st.from,st.to];return st.along?[a[0],d]:[d,a[1]]};
+  const paint=(st,colour,w)=>{
+    if(st.kind==='box'){const [x,y,bw,bh]=st.box;el.push(`<rect x="${x}" y="${Y(y+bh)}" width="${bw}" height="${bh}" fill="none" stroke="${colour}" stroke-width="${w}"/>`);return}
+    if(st.dashes) st.dashes.forEach(d=>ln(at(st,d[0]),at(st,d[1]),colour,w)); else ln(st.from,st.to,colour,w);
+  };
+  steps.forEach((st,n)=>{ if((st.kind==='line'||st.kind==='box')&&n!==i) paint(st,n<i?'#fff':'rgba(255,255,255,.28)',n<i?.7:.5); });
+  const cur=steps[i];
+  if(cur.measureLine) ln(...cur.measureLine,'#ffd400',.9,'3 1.6');
+  if(cur.measureLine2) ln(...cur.measureLine2,'#ffd400',.9,'3 1.6');
+  if(cur.kind==='box') paint(cur,'#ffd400',1);
+  if(cur.kind==='line'){
+    ln(cur.from,cur.to,'rgba(255,212,0,.45)',.5);
+    paint(cur,'#ffd400',1.5);
+    const [a,b]=[cur.from,cur.to], dx=b[0]-a[0], dy=Y(b[1])-Y(a[1]), len=Math.hypot(dx,dy);
+    if(len>2){
+      const ang=Math.atan2(dy,dx)*180/Math.PI, mx=a[0]+dx*.42, my=Y(a[1])+dy*.42;
+      el.push(`<path d="M-3,-3.4 L4,0 L-3,3.4 Z" fill="#ffd400" stroke="#000" stroke-width=".4" transform="translate(${mx} ${my}) rotate(${ang})"/>`);
+      el.push(`<circle cx="${a[0]}" cy="${Y(a[1])}" r="2" fill="#fff" stroke="#000" stroke-width=".5"/>`);
+    }
+  }
+  /* pegs placed so far */
+  const seen={};
+  steps.slice(0,i+1).forEach((st,n)=>(st.pts||[]).forEach(([name,p])=>{seen[p]={name:name||(seen[p]||{}).name||'',p,now:n===i}}));
+  Object.values(seen).forEach(({name,p,now})=>{
+    el.push(`<circle cx="${p[0]}" cy="${Y(p[1])}" r="${now?2:1.1}" fill="${now?'#ffd400':'#fff'}" stroke="#000" stroke-width=".4"/>`);
+    if(name) el.push(`<text x="${p[0]+(p[0]>W/2?2.6:-2.6)}" y="${Y(p[1])+1.8}" font-size="5.5" font-weight="700" fill="${now?'#ffd400':'#fff'}" text-anchor="${p[0]>W/2?'start':'end'}">${name}</text>`);
+  });
+  $('pitch').setAttribute('viewBox',`${-pad} ${-pad} ${W+pad*2} ${L+G*2+pad*2}`);
+  $('pitch').innerHTML=el.join('');
+}
+
+function render(){
+  const k=state.sport, s=state[k], steps=build(k,s.len,s.wid,s.goal);
+  s.step=Math.max(0,Math.min(s.step,steps.length-1));
+  const i=s.step, st=steps[i];
+  document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.sport===k;b.classList.toggle('primary',on);b.setAttribute('aria-pressed',on)});
+  let h=`<div class="tag">Step ${i+1} of ${steps.length} &middot; ${st.kind==='peg'?'Setting out':st.kind==='done'?'Finished':'Painting'}</div><h2>${st.title}</h2><p>${st.text}</p>`;
+  if(st.measure) h+=`<div class="measure">${st.measure}</div>`;
+  if(st.kind==='line'&&!st.dashes) h+=`<div class="measure">${f(Math.hypot(st.to[0]-st.from[0],st.to[1]-st.from[1]))} long</div><p>Start at the white dot and push the way the arrow points.</p>`;
+  if(st.dashes){
+    h+=`<ul class="dashes">`+st.dashes.map((d,n)=>`<li><label><input type="checkbox" data-t="${i}.${n}" ${s.ticks[i+'.'+n]?'checked':''}>Paint ${f(d[0])} to ${f(d[1])}</label></li>`).join('')+`</ul>`;
+  }
+  $('step').innerHTML=h;
+  $('back').disabled=i===0;
+  $('next').disabled=i===steps.length-1;
+  $('len').value=s.len; $('wid').value=s.wid; $('goal').value=s.goal;
+  const c=SPORTS[k];
+  $('limits').textContent=`Length ${c.min.len}-${c.max.len}, width ${c.min.wid}-${c.max.wid}, in-goal ${c.min.goal}-${c.max.goal}.`;
+  draw(steps,i,s);
+  store.set(state);
+}
+
+$('tabs').addEventListener('click',e=>{const k=e.target.dataset.sport;if(k){state.sport=k;render();scrollTo(0,0)}});
+$('next').addEventListener('click',()=>{state[state.sport].step++;render();scrollTo(0,0);keepAwake()});
+$('back').addEventListener('click',()=>{state[state.sport].step--;render();scrollTo(0,0)});
+$('step').addEventListener('change',e=>{const t=e.target.dataset.t;if(t){state[state.sport].ticks[t]=e.target.checked;store.set(state)}});
+$('apply').addEventListener('click',()=>{
+  const k=state.sport,c=SPORTS[k],s=state[k];
+  for(const [key,id] of [['len','len'],['wid','wid'],['goal','goal']]){
+    const v=parseFloat($(id).value);
+    s[key]=Number.isFinite(v)?Math.max(c.min[key],Math.min(c.max[key],v)):c[key];
+  }
+  s.step=0;s.ticks={};render();scrollTo(0,0);
+});
+let armed=false;
+$('restart').addEventListener('click',()=>{
+  const b=$('restart');
+  if(!armed){armed=true;b.textContent='Tap again to start again';setTimeout(()=>{armed=false;b.textContent='Start this pitch again'},4000);return}
+  armed=false;b.textContent='Start this pitch again';
+  state[state.sport].step=0;state[state.sport].ticks={};render();scrollTo(0,0);
+});
+/* keep the screen on while working, where the phone allows it */
+let lock=null;
+async function keepAwake(){try{if(navigator.wakeLock&&(!lock||lock.released)) lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lock) keepAwake()});
+render();
+</script>
+<script>
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>{
+    const p=document.createElement("p");p.className="tag";p.id="offline";
+    p.textContent="Ready to use without a signal.";document.querySelector("main").appendChild(p);
+  }).catch(()=>{});
+}
+</script>
+</body>
+</html>
