@@ -513,9 +513,15 @@ render();
 </script>
 <script>
 if("serviceWorker" in navigator){
-  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>{
+  const had=!!navigator.serviceWorker.controller; let reloaded=false;
+  /* a newer copy has taken over: show it straight away (your place is saved) */
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload()}});
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden) reg.update().catch(()=>{})});
+    return navigator.serviceWorker.ready;
+  }).then(()=>{
     const p=document.createElement("p");p.className="tag";p.id="offline";
-    p.textContent="Ready to use without a signal.";document.querySelector("main").appendChild(p);
+    p.textContent="Ready to use without a signal. Version 3.";document.querySelector("main").appendChild(p);
   }).catch(()=>{});
 }
 </script>
